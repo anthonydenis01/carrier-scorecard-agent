@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carrier Scorecard Agent — Performance Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #0e1b2c;
+    --ink-soft: #44566c;
+    --paper: #f7f6f2;
+    --card: #ffffff;
+    --rust: #c74e1f;
+    --teal: #1a7a6d;
+    --teal-bg: #e2f0ed;
+    --amber: #9a6b12;
+    --amber-bg: #f8edd4;
+    --red: #a5341a;
+    --red-bg: #f8e4de;
+    --line: #d8d4ca;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: "Public Sans", -apple-system, sans-serif;
+    background: var(--paper); color: var(--ink); line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .field {
+    font-family: "IBM Plex Mono", monospace; font-size: 11px;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--rust);
+  }
+  .field::before { content: "// "; color: var(--line); }
+
+  header {
+    background: var(--ink); color: var(--paper);
+    border-bottom: 3px solid var(--rust); padding: 22px 0;
+  }
+  .head-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .head-title { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 26px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .head-title span { color: var(--rust); }
+  .head-meta { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: #9fb2c6; letter-spacing: 0.06em; }
+  .run-badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: "IBM Plex Mono", monospace; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.08em; color: #bcd;
+  }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 0 rgba(26,122,109,0.6); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(26,122,109,.6)} 70%{box-shadow:0 0 0 8px rgba(26,122,109,0)} 100%{box-shadow:0 0 0 0 rgba(26,122,109,0)} }
+  @media (prefers-reduced-motion: reduce){ .pulse{animation:none} }
+
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 28px 0 8px; border: 2px solid var(--ink); background: var(--card); }
+  .stat { padding: 18px 20px; border-right: 2px solid var(--ink); }
+  .stat:last-child { border-right: none; }
+  .stat .label { font-family: "IBM Plex Mono", monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 8px; }
+  .stat .value { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 40px; line-height: 1; }
+  .stat .sub { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
+  .stat.ok .value { color: var(--teal); }
+  .stat.warn .value { color: var(--amber); }
+  .stat.crit .value { color: var(--red); }
+
+  .summary-line {
+    font-family: "IBM Plex Mono", monospace; font-size: 13px; color: var(--ink-soft);
+    padding: 14px 2px 30px; letter-spacing: 0.02em;
+  }
+  .summary-line b { color: var(--ink); }
+
+  h2 { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 26px; text-transform: uppercase; letter-spacing: 0.02em; margin: 8px 0 4px; }
+  .section { padding-bottom: 34px; }
+
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 18px; }
+  .chip {
+    font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: 0.05em;
+    text-transform: uppercase; padding: 7px 14px; border: 2px solid var(--ink);
+    background: var(--card); cursor: pointer; color: var(--ink-soft);
+  }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .chip:focus-visible { outline: 3px solid var(--rust); outline-offset: 2px; }
+
+  .tbl-frame { border: 2px solid var(--ink); background: var(--card); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 780px; }
+  thead th {
+    text-align: left; font-family: "IBM Plex Mono", monospace; font-size: 10.5px;
+    text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft);
+    padding: 12px 16px; border-bottom: 2px solid var(--ink); background: var(--paper);
+  }
+  tbody td { padding: 12px 16px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fbfaf6; }
+  .mono { font-family: "IBM Plex Mono", monospace; font-size: 13px; }
+  .rank-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border: 2px solid var(--ink);
+    font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 16px;
+  }
+  .rank-badge.r1 { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .score-bar-wrap { display: flex; align-items: center; gap: 10px; min-width: 140px; }
+  .score-bar { flex: 1; height: 10px; background: var(--paper); border: 1px solid var(--line); position: relative; }
+  .score-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--teal); }
+  .score-bar.low > span { background: var(--red); }
+  .score-bar.mid > span { background: var(--amber); }
+  .score-num { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 18px; width: 38px; text-align: right; }
+  .otp { font-family: "IBM Plex Mono", monospace; font-weight: 500; }
+  .otp.good { color: var(--teal); }
+  .otp.bad { color: var(--red); }
+  .carrier-cell { font-weight: 600; }
+
+  .act-btn {
+    font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: 0.04em;
+    text-transform: uppercase; padding: 6px 11px; border: 2px solid var(--ink);
+    background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap;
+  }
+  .act-btn:hover, .act-btn:focus-visible { background: var(--rust); border-color: var(--rust); color: #fff; }
+  .act-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .act-btn.best { border-color: var(--line); color: var(--ink-soft); cursor: default; }
+  .act-btn.best:hover { background: var(--card); color: var(--ink-soft); border-color: var(--line); }
+
+  /* modal */
+  .modal-back {
+    position: fixed; inset: 0; background: rgba(14,27,44,0.55);
+    display: none; align-items: center; justify-content: center; padding: 24px; z-index: 50;
+  }
+  .modal-back.open { display: flex; }
+  .modal {
+    background: var(--card); border: 2px solid var(--ink); box-shadow: 10px 10px 0 var(--rust);
+    max-width: 620px; width: 100%; max-height: 90vh; overflow-y: auto;
+  }
+  .modal-head { background: var(--ink); color: var(--paper); padding: 16px 22px; display: flex; justify-content: space-between; align-items: center; }
+  .modal-head h3 { font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 22px; text-transform: uppercase; letter-spacing: 0.03em; margin: 0; }
+  .modal-close { background: none; border: none; color: var(--paper); font-size: 24px; cursor: pointer; line-height: 1; padding: 0 4px; }
+  .modal-close:focus-visible { outline: 2px solid var(--rust); }
+  .modal-body { padding: 22px; }
+  .route-note {
+    font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--ink-soft);
+    background: var(--paper); border: 1px solid var(--line); padding: 12px 14px; margin-bottom: 18px; line-height: 1.6;
+  }
+  .route-note b { color: var(--ink); }
+  .cost-math { display: flex; gap: 0; border: 2px solid var(--ink); margin-bottom: 18px; }
+  .cost-math > div { flex: 1; padding: 12px 14px; text-align: center; }
+  .cost-math > div + div { border-left: 2px solid var(--ink); }
+  .cost-math .cm-label { font-family: "IBM Plex Mono", monospace; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 4px; }
+  .cost-math .cm-val { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 24px; }
+  .cost-math .bad .cm-val { color: var(--red); }
+  .cost-math .good .cm-val { color: var(--teal); }
+  .field-row { margin-bottom: 14px; }
+  .field-row label { display: block; font-family: "IBM Plex Mono", monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--rust); margin-bottom: 5px; }
+  .field-row input, .field-row textarea {
+    width: 100%; font-family: "Public Sans", sans-serif; font-size: 14px; color: var(--ink);
+    border: 2px solid var(--ink); padding: 9px 12px; background: #fff; resize: vertical;
+  }
+  .field-row textarea { min-height: 170px; line-height: 1.6; }
+  .field-row input:focus, .field-row textarea:focus { outline: 3px solid var(--rust); outline-offset: 1px; }
+  .verify-strip {
+    display: flex; align-items: flex-start; gap: 10px; background: var(--amber-bg);
+    border: 1px solid var(--amber); padding: 11px 14px; margin: 4px 0 18px; font-size: 13px;
+  }
+  .verify-strip input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; }
+  .verify-strip label { cursor: pointer; color: #6b4a0a; }
+  .modal-actions { display: flex; gap: 12px; }
+  .modal-actions button {
+    font-family: "Barlow Condensed", sans-serif; font-weight: 600; font-size: 16px;
+    letter-spacing: 0.04em; text-transform: uppercase; padding: 11px 20px; border: 2px solid var(--ink); cursor: pointer;
+  }
+  .btn-send { background: var(--ink); color: var(--paper); }
+  .btn-send:disabled { background: var(--line); border-color: var(--line); color: #fff; cursor: not-allowed; }
+  .btn-send:not(:disabled):hover { background: var(--teal); border-color: var(--teal); }
+  .btn-cancel { background: #fff; color: var(--ink); }
+  .btn-cancel:hover { border-color: var(--rust); color: var(--rust); }
+  .sent-toast {
+    display: none; align-items: center; gap: 8px; background: var(--teal-bg); border: 1px solid var(--teal);
+    color: #0d5348; padding: 11px 14px; font-size: 13px; font-family: "IBM Plex Mono", monospace;
+  }
+  .sent-toast.show { display: flex; }
+  .ai-pill { font-family: "IBM Plex Mono", monospace; font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; background: var(--rust); color: #fff; padding: 2px 7px; border-radius: 2px; }
+  .draft-label { display: flex; align-items: center; gap: 8px; }
+
+  footer { border-top: 2px solid var(--ink); padding: 22px 0 36px; font-family: "IBM Plex Mono", monospace; font-size: 11px; color: var(--ink-soft); letter-spacing: 0.04em; }
+  footer a { color: var(--rust); text-decoration: none; border-bottom: 1px solid var(--rust); }
+
+  /* ---------- MOBILE ---------- */
+  @media (max-width: 680px) {
+    .wrap { padding: 0 16px; }
+    .head-inner { flex-direction: column; align-items: flex-start; }
+    .head-title { font-size: 22px; }
+    .run-badge { font-size: 10px; }
+
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .stat { border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+    .stat:nth-child(2n) { border-right: none; }
+    .stat:last-child { grid-column: 1 / -1; border-right: none; border-bottom: none; }
+    .stat .value { font-size: 34px; }
+
+    .summary-line { font-size: 12.5px; padding: 12px 2px 24px; }
+    h2 { font-size: 22px; }
+
+    .filters { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; }
+    .filters::-webkit-scrollbar { height: 0; }
+    .chip { flex: 0 0 auto; }
+
+    .tbl-frame { overflow-x: visible; border: none; background: transparent; }
+    table { min-width: 0; width: 100%; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    tbody tr {
+      display: block; background: var(--card); border: 2px solid var(--ink);
+      margin-bottom: 14px; padding: 4px 0;
+    }
+    tbody tr:hover { background: var(--card); }
+    tbody td {
+      display: flex; justify-content: space-between; align-items: center; gap: 14px;
+      padding: 9px 16px; border-bottom: 1px solid var(--line); font-size: 14px; text-align: right;
+    }
+    tbody td:last-child { border-bottom: none; }
+    tbody td::before {
+      content: attr(data-label);
+      font-family: "IBM Plex Mono", monospace; font-size: 10px; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--ink-soft); text-align: left; flex-shrink: 0;
+    }
+    tbody td[data-label=""] { justify-content: stretch; }
+    tbody td[data-label=""]::before { display: none; }
+    .act-btn { width: 100%; padding: 11px; font-size: 13px; }
+    .score-bar-wrap { min-width: 0; justify-content: flex-end; }
+    .score-bar { max-width: 110px; }
+
+    .modal-back { padding: 12px; }
+    .modal { box-shadow: 6px 6px 0 var(--rust); }
+    .field-row textarea { min-height: 140px; }
+    .modal-actions { flex-direction: column; }
+    .modal-actions button { width: 100%; }
+    .cost-math { flex-direction: column; }
+    .cost-math > div + div { border-left: none; border-top: 2px solid var(--ink); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap head-inner">
+    <div>
+      <div class="head-title">Carrier <span>Scorecard</span></div>
+      <div class="head-meta">Performance intelligence · synthetic demo data</div>
+    </div>
+    <div class="run-badge"><span class="pulse"></span> Last run: today · 520 shipments · 5 trade lanes</div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="stats" role="group" aria-label="Analysis summary">
+    <div class="stat">
+      <div class="label">Shipments</div>
+      <div class="value">520</div>
+      <div class="sub">13 months of history</div>
+    </div>
+    <div class="stat">
+      <div class="label">Carriers</div>
+      <div class="value">8</div>
+      <div class="sub">across 5 trade lanes</div>
+    </div>
+    <div class="stat crit">
+      <div class="label">Outliers</div>
+      <div class="value">16</div>
+      <div class="sub">underperforming</div>
+    </div>
+    <div class="stat warn">
+      <div class="label">Best switch</div>
+      <div class="value">$5.3k</div>
+      <div class="sub">per month, one lane</div>
+    </div>
+    <div class="stat ok">
+      <div class="label">Projected savings</div>
+      <div class="value">$464k</div>
+      <div class="sub">per year via optimization</div>
+    </div>
+  </div>
+
+  <p class="summary-line">
+    <b>INTEL:</b> Lanes are region → region, the way volume actually moves —
+    one Asia→USWC program loads from Singapore, Shanghai, Ningbo, or Busan
+    depending on the carrier's service. Top opportunity: shift 20 Asia→USWC
+    shipments/month from ONE to MSC. <b>Saves 2.5 days and $5,327/month.</b>
+  </p>
+
+  <section class="section">
+    <div class="field">Reliability Ranking · By Trade Lane</div>
+    <h2>Who actually delivers on this lane</h2>
+
+    <div class="filters" role="group" aria-label="Select lane">
+      <button class="chip" aria-pressed="true" data-lane="aswc">Asia → USWC</button>
+      <button class="chip" aria-pressed="false" data-lane="inwc">India → USWC</button>
+      <button class="chip" aria-pressed="false" data-lane="euec">Europe → USEC</button>
+      <button class="chip" aria-pressed="false" data-lane="sagu">S. America → Gulf</button>
+      <button class="chip" aria-pressed="false" data-lane="asec">Asia → USEC</button>
+    </div>
+
+    <div class="tbl-frame">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Carrier</th>
+            <th>On-time</th>
+            <th>Avg transit</th>
+            <th>Cost / TEU</th>
+            <th>Score</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<div class="modal-back" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="modal-title">Reallocation proposal</h3>
+      <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="route-note" id="route-note"></div>
+
+      <div class="cost-math">
+        <div class="bad">
+          <div class="cm-label" id="cm-bad-label">Stay</div>
+          <div class="cm-val" id="cm-bad">—</div>
+        </div>
+        <div class="good">
+          <div class="cm-label" id="cm-good-label">Switch</div>
+          <div class="cm-val" id="cm-good">—</div>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label for="f-to">To</label>
+        <input type="text" id="f-to" />
+      </div>
+      <div class="field-row">
+        <label for="f-subj">Subject</label>
+        <input type="text" id="f-subj" />
+      </div>
+      <div class="field-row">
+        <label for="f-body" class="draft-label">Message <span class="ai-pill">AI draft — edit before sending</span></label>
+        <textarea id="f-body"></textarea>
+      </div>
+
+      <div class="verify-strip">
+        <input type="checkbox" id="f-verify" />
+        <label for="f-verify">I've reviewed the carriers, the lane data, and the savings figures. This proposal is approved to send.</label>
+      </div>
+
+      <div class="sent-toast" id="sent-toast">✓ Queued to send — nothing actually leaves in this demo.</div>
+
+      <div class="modal-actions" id="modal-actions">
+        <button class="btn-send" id="btn-send" disabled>Send proposal</button>
+        <button class="btn-cancel" id="btn-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    Rendered from <span class="mono">scorecard_agent.py</span> output ·
+    All data synthetic — no employer or client data used ·
+    <a href="https://github.com/anthonydenis01/carrier-scorecard-agent">View the code on GitHub</a>
+  </div>
+</footer>
+
+<script>
+  // Real output from the agent's --offline run (520 synthetic shipments,
+  // 13 months). In production this is read from the agent's JSON report.
+  const LANES = {
+    aswc: {
+      name: "Asia → US West Coast",
+      monthly_volume: 20,
+      carriers: [
+        { rank:1, carrier:"MSC",         otp:100.0, days:15.7, teu:2282, score:95.2 },
+        { rank:2, carrier:"Maersk",      otp:93.3,  days:15.3, teu:2315, score:82.5 },
+        { rank:3, carrier:"CMA CGM",     otp:87.5,  days:17.1, teu:2264, score:79.0 },
+        { rank:4, carrier:"ONE",         otp:87.5,  days:18.2, teu:2549, score:77.6 },
+        { rank:5, carrier:"Hapag-Lloyd", otp:81.8,  days:17.3, teu:2398, score:70.5 },
+        { rank:6, carrier:"Evergreen",   otp:76.9,  days:17.6, teu:2259, score:68.5 },
+        { rank:7, carrier:"Yang Ming",   otp:75.0,  days:19.1, teu:2217, score:63.5 },
+        { rank:8, carrier:"Cosco",       otp:50.0,  days:22.9, teu:2419, score:35.4 },
+      ],
+    },
+    inwc: {
+      name: "India → US West Coast",
+      monthly_volume: 20,
+      carriers: [
+        { rank:1, carrier:"Maersk",      otp:95.2, days:25.0, teu:2335, score:88.0 },
+        { rank:2, carrier:"Hapag-Lloyd", otp:87.5, days:26.0, teu:2386, score:78.8 },
+        { rank:3, carrier:"ONE",         otp:80.0, days:27.3, teu:2576, score:72.2 },
+        { rank:4, carrier:"MSC",         otp:75.0, days:25.8, teu:2285, score:66.3 },
+        { rank:5, carrier:"Cosco",       otp:72.7, days:28.9, teu:2401, score:61.0 },
+        { rank:6, carrier:"Evergreen",   otp:73.3, days:27.0, teu:2292, score:60.4 },
+        { rank:7, carrier:"CMA CGM",     otp:66.7, days:27.3, teu:2266, score:55.7 },
+        { rank:8, carrier:"Yang Ming",   otp:60.0, days:32.8, teu:2190, score:48.5 },
+      ],
+    },
+    euec: {
+      name: "Europe → US East Coast",
+      monthly_volume: 20,
+      carriers: [
+        { rank:1, carrier:"Maersk",      otp:93.3, days:12.9, teu:2327, score:88.3 },
+        { rank:2, carrier:"MSC",         otp:86.7, days:12.7, teu:2292, score:79.5 },
+        { rank:3, carrier:"ONE",         otp:75.0, days:16.1, teu:2528, score:66.2 },
+        { rank:4, carrier:"Hapag-Lloyd", otp:72.2, days:14.6, teu:2353, score:64.0 },
+        { rank:5, carrier:"Evergreen",   otp:75.0, days:14.9, teu:2258, score:63.7 },
+        { rank:6, carrier:"Cosco",       otp:72.7, days:15.6, teu:2427, score:61.6 },
+        { rank:7, carrier:"CMA CGM",     otp:70.0, days:15.0, teu:2288, score:56.4 },
+        { rank:8, carrier:"Yang Ming",   otp:42.9, days:18.7, teu:2198, score:26.2 },
+      ],
+    },
+    sagu: {
+      name: "South America → US Gulf",
+      monthly_volume: 20,
+      carriers: [
+        { rank:1, carrier:"MSC",         otp:100.0, days:10.2, teu:2321, score:96.8 },
+        { rank:2, carrier:"Maersk",      otp:83.3,  days:10.8, teu:2376, score:73.4 },
+        { rank:3, carrier:"Yang Ming",   otp:82.4,  days:13.4, teu:2244, score:73.0 },
+        { rank:4, carrier:"ONE",         otp:83.3,  days:13.3, teu:2518, score:70.4 },
+        { rank:5, carrier:"Evergreen",   otp:80.0,  days:13.0, teu:2255, score:67.2 },
+        { rank:6, carrier:"Hapag-Lloyd", otp:77.8,  days:12.3, teu:2388, score:66.0 },
+        { rank:7, carrier:"Cosco",       otp:61.1,  days:14.4, teu:2427, score:48.7 },
+        { rank:8, carrier:"CMA CGM",     otp:52.9,  days:12.9, teu:2279, score:42.7 },
+      ],
+    },
+    asec: {
+      name: "Asia → US East Coast",
+      monthly_volume: 20,
+      carriers: [
+        { rank:1, carrier:"Hapag-Lloyd", otp:100.0, days:27.8, teu:2364, score:94.0 },
+        { rank:2, carrier:"Yang Ming",   otp:93.3,  days:29.5, teu:2199, score:85.6 },
+        { rank:3, carrier:"Evergreen",   otp:93.8,  days:27.4, teu:2284, score:84.6 },
+        { rank:4, carrier:"MSC",         otp:86.7,  days:26.9, teu:2317, score:76.6 },
+        { rank:5, carrier:"CMA CGM",     otp:84.6,  days:28.0, teu:2265, score:73.7 },
+        { rank:6, carrier:"Maersk",      otp:83.3,  days:26.8, teu:2305, score:70.8 },
+        { rank:7, carrier:"Cosco",       otp:66.7,  days:29.6, teu:2447, score:57.0 },
+        { rank:8, carrier:"ONE",         otp:63.6,  days:31.8, teu:2551, score:54.4 },
+      ],
+    },
+  };
+
+  // Synthetic contact — in production, looked up from the procurement
+  // contact master or the carrier account rep directory.
+  const CONTACT = { name:"Procurement lead", email:"procurement@company-demo.example", org:"Internal (demo)" };
+
+  let currentLane = "sgla";
+
+  function buildProposal(entry, lane) {
+    const best = lane.carriers[0];
+    const vol = lane.monthly_volume;
+    const daysSaved = (entry.days - best.days).toFixed(1);
+    const costSavedPer = entry.teu - best.teu;
+    const monthly = costSavedPer * vol;
+    const monthlyLabel = monthly > 0
+      ? `$${monthly.toLocaleString()} saved/mo`
+      : `${daysSaved} days faster`;
+    return {
+      why: `<b>${entry.carrier}</b> ranks #${entry.rank} on ${lane.name} — ` +
+           `${daysSaved} days slower than <b>${best.carrier}</b> (rank #1) with ` +
+           `${entry.otp}% on-time. Proposal: shift ${vol} shipments/month.`,
+      badLabel: `Stay with ${entry.carrier}`,
+      goodLabel: `Shift to ${best.carrier}`,
+      bad: `${entry.days}d · $${entry.teu.toLocaleString()}`,
+      good: `${best.days}d · $${best.teu.toLocaleString()}`,
+      subject: `Proposal: reallocate ${lane.name} volume from ${entry.carrier} to ${best.carrier}`,
+      body:
+`Hi,
+
+Based on 13 months of shipment data on the ${lane.name} lane:
+
+- ${entry.carrier}: ${entry.otp}% on-time, ${entry.days} days avg transit, $${entry.teu.toLocaleString()}/TEU
+- ${best.carrier}: ${best.otp}% on-time, ${best.days} days avg transit, $${best.teu.toLocaleString()}/TEU
+
+Proposal: shift our ${vol} monthly shipments on this lane from ${entry.carrier} to ${best.carrier}.
+
+Expected impact: ${daysSaved} days faster per container${monthly > 0 ? `, ~$${monthly.toLocaleString()}/month in direct cost savings` : ""}, and materially better schedule reliability for downstream planning.
+
+Data and full scorecard attached. Happy to walk through the numbers.
+
+Thanks,
+Anthony`,
+      monthlyLabel,
+    };
+  }
+
+  const body = document.getElementById("rows");
+
+  function scoreClass(s) { return s >= 75 ? "" : s >= 60 ? "mid" : "low"; }
+  function otpClass(o) { return o >= 85 ? "good" : o < 72 ? "bad" : ""; }
+
+  function render(laneKey) {
+    currentLane = laneKey;
+    const lane = LANES[laneKey];
+    body.innerHTML = lane.carriers.map((c, i) => `
+      <tr>
+        <td data-label="Rank"><span class="rank-badge ${c.rank === 1 ? "r1" : ""}">${c.rank}</span></td>
+        <td data-label="Carrier" class="carrier-cell">${c.carrier}</td>
+        <td data-label="On-time" class="otp ${otpClass(c.otp)}">${c.otp}%</td>
+        <td data-label="Avg transit" class="mono">${c.days}d</td>
+        <td data-label="Cost / TEU" class="mono">$${c.teu.toLocaleString()}</td>
+        <td data-label="Score">
+          <span class="score-bar-wrap">
+            <span class="score-bar ${scoreClass(c.score)}"><span style="width:${c.score}%"></span></span>
+            <span class="score-num">${c.score}</span>
+          </span>
+        </td>
+        <td data-label="">${c.rank === 1
+          ? `<button class="act-btn best" disabled>★ Best on lane</button>`
+          : `<button class="act-btn" data-idx="${i}">→ Reallocate</button>`}</td>
+      </tr>`).join("");
+
+    body.querySelectorAll(".act-btn:not(.best)").forEach(btn => {
+      btn.addEventListener("click", () => openModal(lane.carriers[parseInt(btn.dataset.idx, 10)], lane));
+    });
+  }
+
+  // ---- modal wiring ----
+  const modal = document.getElementById("modal");
+  const fTo = document.getElementById("f-to");
+  const fSubj = document.getElementById("f-subj");
+  const fBody = document.getElementById("f-body");
+  const fVerify = document.getElementById("f-verify");
+  const btnSend = document.getElementById("btn-send");
+  const routeNote = document.getElementById("route-note");
+  const sentToast = document.getElementById("sent-toast");
+  const modalActions = document.getElementById("modal-actions");
+  let lastFocus = null;
+
+  function openModal(entry, lane) {
+    const p = buildProposal(entry, lane);
+    routeNote.innerHTML = `${p.why}<br><b>To:</b> ${CONTACT.name} · ${CONTACT.org}`;
+    document.getElementById("cm-bad-label").textContent = p.badLabel;
+    document.getElementById("cm-good-label").textContent = p.goodLabel;
+    document.getElementById("cm-bad").textContent = p.bad;
+    document.getElementById("cm-good").textContent = p.good;
+    fTo.value = CONTACT.email;
+    fSubj.value = p.subject;
+    fBody.value = p.body;
+    fVerify.checked = false;
+    btnSend.disabled = true;
+    sentToast.classList.remove("show");
+    modalActions.style.display = "flex";
+    lastFocus = document.activeElement;
+    modal.classList.add("open");
+    document.getElementById("modal-close").focus();
+  }
+
+  function closeModal() {
+    modal.classList.remove("open");
+    if (lastFocus) lastFocus.focus();
+  }
+
+  fVerify.addEventListener("change", () => { btnSend.disabled = !fVerify.checked; });
+  btnSend.addEventListener("click", () => {
+    modalActions.style.display = "none";
+    sentToast.classList.add("show");
+    setTimeout(closeModal, 1400);
+  });
+  document.getElementById("btn-cancel").addEventListener("click", closeModal);
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) closeModal(); });
+
+  document.querySelectorAll(".chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", "false"));
+      chip.setAttribute("aria-pressed", "true");
+      render(chip.dataset.lane);
+    });
+  });
+
+  render("aswc");
+</script>
+</body>
+</html>
